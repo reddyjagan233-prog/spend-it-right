@@ -2,7 +2,7 @@
 
 **EnCode 2027 (IIT Guwahati):** Enter a campaign budget (INR), goal, niche, platform, and market to get a diversified creator shortlist with predicted engagement rate, empirical 80% uncertainty bands, estimated cost, and plain-language selection reasons.
 
-- **Live demo:** `[TBD — add Streamlit Community Cloud URL before submission]`
+- **Live demo:** https://spend-it-right-53rjmpmdz5duqmgwc83q9z.streamlit.app
 - **Screenshot:** `[TBD — add docs/screenshot.png after final UI polish]`
 
 ---
