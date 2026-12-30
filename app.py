@@ -372,6 +372,11 @@ def render_card(rank: int, row: pd.Series, show_country: bool) -> str:
     why = html.escape(str(row["explanation"])).replace("Rs ", "₹")
 
     country_pill = f'<span class="sir-pill">{country}</span>' if show_country else ""
+    pass2_pill = (
+        f'<span class="sir-pill sir-pill-amber">Pass 2 · cap {int(row["applied_niche_cap"])}</span>'
+        if int(row.get("selection_pass", 1)) == 2
+        else ""
+    )
     flag_pill = (
         '<span class="sir-pill sir-pill-amber">Verify ER (CSV ≤0.05%)</span>'
         if bool(row["low_er_data_flag"])
@@ -391,6 +396,7 @@ def render_card(rank: int, row: pd.Series, show_country: bool) -> str:
               <span class="sir-pill sir-pill-teal">{platform}</span>
               <span class="sir-pill">{niche}</span>
               {country_pill}
+              {pass2_pill}
               {flag_pill}
             </div>
           </div>
@@ -667,7 +673,19 @@ def main() -> None:
         )
     _html(f'<div class="sir-whatif-grid">{"".join(whatif_budgets)}</div>')
 
+    if summary.get("cap_relaxed", False):
+        _html(
+            '<div class="sir-note">'
+            '<strong>Niche cap relaxed to use full budget</strong> '
+            f'({summary["max_per_niche"]} → {summary["final_niche_cap"]} per niche; '
+            f'{summary["pass2_creators_count"]} creator(s) added in pass 2). '
+            'Excluded niches, platforms, min followers &amp; max creators stayed intact.'
+            '</div>'
+        )
+
     for w in summary["warnings"]:
+        if w.startswith("Niche cap relaxed from "):
+            continue
         st.markdown(
             f'<div class="sir-warn">⚠ {html.escape(w)}</div>',
             unsafe_allow_html=True,
@@ -704,6 +722,7 @@ def main() -> None:
                 "Tier CPM Est. Cost (₹)*": shortlist["ranking_cost_inr"].round(0).astype(int),
                 "CSV est_cost_inr (₹)†": shortlist["est_cost_inr"].round(0).astype(int),
                 "Exp. Engagements": shortlist["expected_engagements"].round(0).astype(int),
+                "Pass": shortlist["selection_pass"].astype(int),
                 "Why": shortlist["explanation"].str.replace("Rs ", "₹", regex=False),
             })
             st.dataframe(display_df, width="stretch", hide_index=True)

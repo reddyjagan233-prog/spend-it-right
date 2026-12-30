@@ -62,7 +62,7 @@ python recommender.py  # verifies validation parity, residual bands, and sample 
    | mega (`10M+`) | ₹100 |
    
    *Why we do **not** rank on the CSV's original `est_cost_inr`:* `day1.py` defined `est_cost_inr = (followers / 1000 * 200 * (er / 2)).round()`, which depends on **actual `er`**. Ranking by `pred_eng / est_cost_inr` cancels `followers` and collapses to `0.1 * (pred_er / actual_er)`, rewarding model overprediction errors instead of creator value. `est_cost_inr` is preserved in the CSV and table view for reference only — never used for ranking.
-7. **Greedy knapsack optimizer (`recommender.py`):** ranks affordable creators by campaign goal (`engagement` = est. engagements/₹, `awareness` = followers/₹, `balanced` = 50/50 normalized blend), fills budget greedily, and enforces a configurable `max_per_niche` diversification cap (default `2`).
+7. **Two-pass greedy knapsack optimizer (`recommender.py`):** ranks affordable creators by campaign goal (`engagement` = est. engagements/₹, `awareness` = followers/₹, `balanced` = 50/50 normalized blend). Pass 1 fills greedily while strictly enforcing `max_per_niche` (default `2`). Only if unspent budget remains *and* another eligible creator fits, Pass 2 relaxes **only** `max_per_niche` by `+1` at a time — never exceeding budget and never violating excluded niches, platforms, minimum followers, or `max_creators`. Pass-2 picks are clearly tagged in both explanations and UI badges.
 8. **Plain-language explanations:** top 2 feature drivers via leave-one-feature-at-baseline deltas on the fitted `HistGradientBoosting` pipeline, reported against the modal/median training baseline (`Instagram/other`).
 9. **Decision & robustness checks in the UI:**
    - **Optimizer vs naive baseline:** compares the greedy shortlist against a naive *biggest followers first* baseline under identical budget, filters, niche cap, and simulated CPM (both evaluated with our model's predicted ER).
@@ -88,15 +88,15 @@ Held-out **80/20 split** (`random_state=42`, `n = 1,991`), predicting engagement
 
 **Optimizer vs naive baseline (*biggest followers first*, India excl. TikTok, `max_per_niche=2`, engagement goal):**
 
-| Budget | Optimizer | Naive Baseline | Total Eng. Uplift | Eng./Lakh Uplift |
-|---:|---|---|---:|---:|
-| ₹5L | 12 creators · 21,404 eng. (4,305/L) | 4 creators · 20,324 eng. (4,108/L) | +5.3% | +4.8% |
-| ₹10L | 15 creators · 23,244 eng. (4,088/L) | 12 creators · 37,727 eng. (3,817/L) | **-38.4%** *(unspent cap)* | +7.1% |
-| **₹25L (default)** | **7 creators · 482,104 eng. (19,320/L)** | **2 creators · 399,631 eng. (15,986/L)** | **+20.6%** | **+20.9%** |
-| ₹50L | 10 creators · 1,062,011 eng. (21,273/L) | 2 creators · 590,299 eng. (11,817/L) | +79.9% | +80.0% |
-| ₹100L | 7 creators · 2,226,682 eng. (22,300/L) | 2 creators · 1,142,271 eng. (11,423/L) | +94.9% | +95.2% |
+| Budget | Spent / Unspent | Optimizer | Naive Baseline | Total Eng. Uplift | Eng./Lakh Uplift | Niche Cap Relaxed? |
+|---:|---:|---|---|---:|---:|---|
+| ₹5L | ₹4.97L / ₹0.03L | 12 creators · 21,404 eng. (4,305/L) | 4 creators · 20,324 eng. (4,108/L) | +5.3% | +4.8% | No (`2`) |
+| **₹10L** | **₹9.95L / ₹0.05L** | **22 creators · 40,819 eng. (4,102/L)** | **12 creators · 37,727 eng. (3,817/L)** | **+8.2%** | **+7.5%** | **Yes (`2 → 4`, 7 pass-2)** |
+| **₹25L** | **₹24.95L / ₹0.05L** | **7 creators · 482,104 eng. (19,320/L)** | **2 creators · 399,631 eng. (15,986/L)** | **+20.6%** | **+20.9%** | **No (`2`)** |
+| ₹50L | ₹49.92L / ₹0.08L | 10 creators · 1,062,011 eng. (21,273/L) | 2 creators · 590,299 eng. (11,817/L) | +79.9% | +80.0% | No (`2`) |
+| ₹100L | ₹99.85L / ₹0.15L | 7 creators · 2,226,682 eng. (22,300/L) | 2 creators · 1,142,271 eng. (11,423/L) | +94.9% | +95.2% | No (`2`) |
 
-*Honest negative at ₹10L:* the `max_per_niche=2` cap exhausts mid-tier Threads creators before reaching ₹10.8L+ Indian Instagram creators, leaving budget unspent — so efficiency per lakh is still `+7.1%`, while total engagements trail the naive baseline by `-38.4%`.
+*Honest note on ₹10L:* before adding Pass 2, the single-pass `max_per_niche=2` cap exhausted mid-tier Threads creators at `₹5.69L` spend (`₹4.31L` unspent, **`-38.4%`** total engagements vs naive, though `+7.1%` eng./lakh). Pass 2 relaxes **only** `max_per_niche` (`2 → 4`, adding 7 Threads creators; brand-safety, platform, follower, and max-creator constraints stay intact), bringing spend to `₹9.95L` (`99.5%`) and lifting total engagements to **`+8.2%`** (`+7.5%` eng./lakh). Note: the naive baseline remains single-pass with the original `max_per_niche=2` cap.
 
 **Empirical 80% held-out residual bands** (10th–90th percentile of `y_true - y_pred`, clipped at `ER >= 0`):
 

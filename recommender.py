@@ -465,6 +465,9 @@ def _empty_summary(
         "goal": goal_key,
         "country_scope": country_norm or "All",
         "max_per_niche": max_per_niche,
+        "cap_relaxed": False,
+        "final_niche_cap": max_per_niche,
+        "pass2_creators_count": 0,
         "cpm_multiplier": float(cpm_multiplier),
         "cost_basis": (
             f"Simulated follower-tier CPM x{cpm_multiplier:.2f} "
@@ -502,6 +505,86 @@ def _greedy_fill(
     return affordable.loc[selected_indices].copy().reset_index(drop=True), remaining, skipped_for_cap
 
 
+def _greedy_fill_two_pass(
+    affordable: pd.DataFrame,
+    budget_inr: float,
+    max_per_niche: int | None,
+    max_creators: int | None,
+) -> tuple[pd.DataFrame, float, bool, int | None, int]:
+    """Pass 1 respects max_per_niche. Pass 2 (if needed) relaxes ONLY max_per_niche by +1."""
+    selected_indices: list[int] = []
+    selected_set: set[int] = set()
+    selection_passes: list[int] = []
+    applied_caps: list[int | None] = []
+    niche_counts: dict[str, int] = {}
+    remaining = float(budget_inr)
+
+    # Pass 1: strict initial niche cap.
+    for idx, row in affordable.iterrows():
+        if max_creators is not None and len(selected_indices) >= max_creators:
+            break
+        cost = float(row["ranking_cost_inr"])
+        if cost > remaining:
+            continue
+        row_niche = str(row["niche"])
+        if max_per_niche is not None and niche_counts.get(row_niche, 0) >= max_per_niche:
+            continue
+        selected_indices.append(idx)
+        selected_set.add(idx)
+        selection_passes.append(1)
+        applied_caps.append(max_per_niche)
+        niche_counts[row_niche] = niche_counts.get(row_niche, 0) + 1
+        remaining -= cost
+
+    cap_relaxed = False
+    final_cap = max_per_niche
+    pass2_count = 0
+
+    # Pass 2: only if unspent budget remains, cap is active, and at least one
+    # unselected eligible creator actually fits within remaining budget.
+    if max_per_niche is not None and remaining > 0:
+        current_cap = max_per_niche
+        while max_creators is None or len(selected_indices) < max_creators:
+            fits_any = False
+            for idx, row in affordable.iterrows():
+                if idx not in selected_set and float(row["ranking_cost_inr"]) <= remaining:
+                    fits_any = True
+                    break
+            if not fits_any:
+                break
+
+            current_cap += 1
+            added_this_round = 0
+            for idx, row in affordable.iterrows():
+                if max_creators is not None and len(selected_indices) >= max_creators:
+                    break
+                if idx in selected_set:
+                    continue
+                cost = float(row["ranking_cost_inr"])
+                if cost > remaining:
+                    continue
+                row_niche = str(row["niche"])
+                if niche_counts.get(row_niche, 0) >= current_cap:
+                    continue
+                selected_indices.append(idx)
+                selected_set.add(idx)
+                selection_passes.append(2)
+                applied_caps.append(current_cap)
+                niche_counts[row_niche] = niche_counts.get(row_niche, 0) + 1
+                remaining -= cost
+                added_this_round += 1
+
+            if added_this_round > 0:
+                cap_relaxed = True
+                final_cap = current_cap
+                pass2_count += added_this_round
+
+    shortlist = affordable.loc[selected_indices].copy().reset_index(drop=True)
+    shortlist["selection_pass"] = selection_passes
+    shortlist["applied_niche_cap"] = applied_caps
+    return shortlist, remaining, cap_relaxed, final_cap, pass2_count
+
+
 def recommend(
     artifacts: RecommenderArtifacts,
     budget_inr: float,
@@ -516,7 +599,12 @@ def recommend(
     min_followers: float = 0.0,
     cpm_multiplier: float = 1.0,
 ) -> tuple[pd.DataFrame, dict]:
-    """Greedy knapsack shortlist under budget, niche cap, and brand-safety filters.
+    """Two-pass greedy knapsack under budget, niche cap, and brand-safety filters.
+
+    Pass 1 strictly respects max_per_niche. Pass 2 runs only when unspent budget
+    remains and another eligible creator fits, relaxing ONLY max_per_niche by +1
+    at a time. Never exceeds budget or violates excluded niches, platforms,
+    min_followers, or max_creators.
 
     Returns (shortlist_df, summary_dict).
     """
@@ -570,13 +658,20 @@ def recommend(
         ascending=[False, False, True, True],
     )
 
-    shortlist, remaining, skipped_for_cap = _greedy_fill(
+    shortlist, remaining, cap_relaxed, final_cap, pass2_count = _greedy_fill_two_pass(
         affordable, budget_inr, max_per_niche, max_creators
     )
-    shortlist["explanation"] = [
-        explain_creator(row, artifacts.model, artifacts.baseline_row, goal_key)
-        for _, row in shortlist.iterrows()
-    ]
+
+    explanations = []
+    for _, row in shortlist.iterrows():
+        text = explain_creator(row, artifacts.model, artifacts.baseline_row, goal_key)
+        if int(row["selection_pass"]) == 2:
+            text += (
+                f" Added in pass 2 after relaxing the niche cap from "
+                f"{max_per_niche} to {int(row['applied_niche_cap'])} to use remaining budget."
+            )
+        explanations.append(text)
+    shortlist["explanation"] = explanations
 
     out_cols = [
         "name", "platform", "country", "niche", "followers", "follower_tier",
@@ -584,6 +679,7 @@ def recommend(
         "pred_er", "pred_er_low", "pred_er_high", "band_source",
         "expected_engagements", "expected_eng_low", "expected_eng_high",
         "eng_per_rupee", "reach_per_rupee", "rank_score",
+        "selection_pass", "applied_niche_cap",
         "low_er_data_flag", "explanation",
     ]
     shortlist = shortlist[out_cols]
@@ -603,11 +699,11 @@ def recommend(
             f"Prediction error bands are calibrated on the global 20% held-out split "
             f"(n={artifacts.residuals.global_n:,}), not {country_norm} alone."
         )
-    if skipped_for_cap > 0 and remaining > budget_inr * 0.25:
+    if cap_relaxed:
         warnings.append(
-            f"{skipped_for_cap} affordable creator(s) were skipped by the "
-            f"max_per_niche={max_per_niche} cap, leaving {remaining / budget_inr * 100:.0f}% "
-            f"of budget unspent."
+            f"Niche cap relaxed from {max_per_niche} to {final_cap} per niche in pass 2 "
+            f"to use remaining budget ({pass2_count} creator(s) added). "
+            "Excluded niches, platforms, min followers, and max creators stayed intact."
         )
     if int(shortlist["low_er_data_flag"].sum()) > 0:
         flagged = int(shortlist["low_er_data_flag"].sum())
@@ -646,6 +742,9 @@ def recommend(
         "goal": goal_key,
         "country_scope": country_norm or "All",
         "max_per_niche": max_per_niche,
+        "cap_relaxed": cap_relaxed,
+        "final_niche_cap": final_cap,
+        "pass2_creators_count": pass2_count,
         "cpm_multiplier": float(cpm_multiplier),
         "cost_basis": (
             f"Simulated follower-tier CPM x{cpm_multiplier:.2f} "
