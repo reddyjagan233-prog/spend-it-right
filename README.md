@@ -124,10 +124,11 @@ Held-out **80/20 split** (`random_state=42`, `n = 1,991`), predicting engagement
 ## Repo Structure
 
 ```text
-app.py                  # Streamlit UI (white/light theme, live what-if, cards + table + validation)
-recommender.py          # ER model validation, 5-fold OOF scoring, residual bands, greedy knapsack
+app.py                  # Streamlit UI (presets, allocation charts, Plan A compare, detail expanders, polish)
+recommender.py          # ER model validation, 5-fold OOF scoring, residual bands, two-pass greedy knapsack
 day1.py                 # Raw Kaggle download, cleaning, baseline-vs-model verification
 creators_clean.csv      # Cleaned catalog (9,952 rows; est_cost_inr labelled as estimate only)
 requirements.txt        # pandas, scikit-learn, numpy, streamlit
+AGENTS.md               # Design, typography, honesty, and pricing-label guardrails
 .streamlit/config.toml  # Light theme configuration
 ```
