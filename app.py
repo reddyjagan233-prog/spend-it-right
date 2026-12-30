@@ -55,8 +55,8 @@ MAX_TOTAL_OPTIONS = ["No limit", 1, 2, 3, 5, 8, 10, 15, 20]
 PRESETS = [
     {
         "key": "preset_skincare",
-        "label": "D2C skincare launch ₹10L",
-        "budget_lakhs": 10,
+        "label": "D2C skincare launch ₹4L",
+        "budget_lakhs": 4,
         "goal_label": "Engagement (eng. / ₹)",
         "country": "India (excl. TikTok)",
         "platforms": [],

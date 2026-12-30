@@ -711,6 +711,20 @@ def recommend(
             f"{flagged} selected creator(s) have ER <= 0.05% in the source CSV "
             "(possible data artifact). Ranking ignores actual ER; verify directly."
         )
+    if (
+        len(shortlist) == affordable_count
+        and (budget_inr - total_cost) > budget_inr * 0.10
+    ):
+        tail = (
+            f"{candidate_count - affordable_count} larger creator(s) exceed budget"
+            if candidate_count > affordable_count
+            else "all creators matching your filters are already selected"
+        )
+        warnings.append(
+            f"Niche pool exhausted at this budget: all {affordable_count} affordable "
+            f"creator(s) in scope were selected, leaving Rs {(budget_inr - total_cost)/1e5:.2f}L "
+            f"unspent ({tail})."
+        )
     if candidate_count < 20:
         warnings.append(
             f"Small candidate pool ({candidate_count} creators match filters). "
