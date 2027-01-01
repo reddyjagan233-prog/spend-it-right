@@ -3,7 +3,9 @@
 **EnCode 2027 (IIT Guwahati):** Enter a campaign budget (INR), goal, niche, platform, and market to get a diversified creator shortlist with predicted engagement rate, empirical 80% uncertainty bands, estimated cost, and plain-language selection reasons.
 
 - **Live demo:** https://spend-it-right-53rjmpmdz5duqmgwc83q9z.streamlit.app
-- **Screenshot:** `[TBD — add docs/screenshot.png after final UI polish]`
+- **Screenshot:**
+
+![Spend It Right — ₹25L default view](docs/screenshot.png)
 
 ---
 
@@ -88,15 +90,25 @@ Held-out **80/20 split** (`random_state=42`, `n = 1,991`), predicting engagement
 
 **Optimizer vs naive baseline (*biggest followers first*, India excl. TikTok, `max_per_niche=2`, engagement goal):**
 
-| Budget | Spent / Unspent | Optimizer | Naive Baseline | Total Eng. Uplift | Eng./Lakh Uplift | Niche Cap Relaxed? |
-|---:|---:|---|---|---:|---:|---|
-| ₹5L | ₹4.97L / ₹0.03L | 12 creators · 21,404 eng. (4,305/L) | 4 creators · 20,324 eng. (4,108/L) | +5.3% | +4.8% | No (`2`) |
-| **₹10L** | **₹9.95L / ₹0.05L** | **22 creators · 40,819 eng. (4,102/L)** | **12 creators · 37,727 eng. (3,817/L)** | **+8.2%** | **+7.5%** | **Yes (`2 → 4`, 7 pass-2)** |
-| **₹25L** | **₹24.95L / ₹0.05L** | **7 creators · 482,104 eng. (19,320/L)** | **2 creators · 399,631 eng. (15,986/L)** | **+20.6%** | **+20.9%** | **No (`2`)** |
-| ₹50L | ₹49.92L / ₹0.08L | 10 creators · 1,062,011 eng. (21,273/L) | 2 creators · 590,299 eng. (11,817/L) | +79.9% | +80.0% | No (`2`) |
-| ₹100L | ₹99.85L / ₹0.15L | 7 creators · 2,226,682 eng. (22,300/L) | 2 creators · 1,142,271 eng. (11,423/L) | +94.9% | +95.2% | No (`2`) |
+Naive baseline uses the same niche-cap relaxation as the optimizer.
 
-*Honest note on ₹10L:* before adding Pass 2, the single-pass `max_per_niche=2` cap exhausted mid-tier Threads creators at `₹5.69L` spend (`₹4.31L` unspent, **`-38.4%`** total engagements vs naive, though `+7.1%` eng./lakh). Pass 2 relaxes **only** `max_per_niche` (`2 → 4`, adding 7 Threads creators; brand-safety, platform, follower, and max-creator constraints stay intact), bringing spend to `₹9.95L` (`99.5%`) and lifting total engagements to **`+8.2%`** (`+7.5%` eng./lakh). Note: the naive baseline remains single-pass with the original `max_per_niche=2` cap.
+| Budget | Optimizer Spent / Exp. Eng. | Opt Cap Relaxed? | Fair-Naive Spent / Exp. Eng. | Naive Cap Relaxed? | Total Eng. Uplift | Eng./Lakh Uplift |
+|---:|---|---|---|---:|---:|---:|
+| ₹5L | ₹4.97L / 21,404 (12 cr) | No (`2`) | ₹4.95L / 20,324 (4 cr) | No (`2`) | +5.3% | +4.8% |
+| **₹10L** | **₹9.95L / 40,819 (22 cr)** | **Yes (`2 → 4`, 7 pass-2)** | **₹9.88L / 37,727 (12 cr)** | **No (`2`)** | **+8.2%** | **+7.5%** |
+| **₹25L** | **₹24.95L / 482,104 (7 cr)** | **No (`2`)** | **₹25.00L / 399,631 (2 cr)** | **No (`2`)** | **+20.6%** | **+20.9%** |
+| ₹50L | ₹49.92L / 1,062,011 (10 cr) | No (`2`) | ₹49.95L / 590,299 (2 cr) | No (`2`) | +79.9% | +80.0% |
+| ₹100L | ₹99.85L / 2,226,682 (7 cr) | No (`2`) | ₹100.00L / 1,142,271 (2 cr) | No (`2`) | +94.9% | +95.2% |
+
+*Notes:* Both sides call the identical `_greedy_fill_two_pass()` routine (same budget, filters, initial cap, and pass-2 +1 relaxation rule); only sort order differs (optimizer by predicted engagements/₹, naive by followers descending). In the multi-niche default sweep above, the naive baseline already fills 98.8%–100.0% of each budget in Pass 1 and never triggers relaxation.
+
+**Single-niche presets under the same fair baseline (honest results):**
+
+| Preset (India excl. TikTok) | Optimizer Exp. Eng. (Cap) | Fair-Naive Exp. Eng. (Cap) | Total Eng. Uplift |
+|---|---|---|---|
+| `D2C skincare launch ₹4L` (`beauty_fashion`, engagement) | 14,342 (`2 → 10`) | 14,342 (`2 → 10`) | **+0.0%** *(both select all 10 affordable creators)* |
+| `Entertainment push ₹25L` (`entertainment`, balanced) | 437,365 (`2 → 16`) | 399,628 (`2`, not relaxed) | **+9.4%** |
+| `Sports awareness ₹50L` (`sports`, awareness) | 633,357 (`2 → 4`) | 632,247 (`2 → 3`) | **+0.2%** |
 
 **Empirical 80% held-out residual bands** (10th–90th percentile of `y_true - y_pred`, clipped at `ER >= 0`):
 
@@ -128,7 +140,8 @@ app.py                  # Streamlit UI (presets, allocation charts, Plan A compa
 recommender.py          # ER model validation, 5-fold OOF scoring, residual bands, two-pass greedy knapsack
 day1.py                 # Raw Kaggle download, cleaning, baseline-vs-model verification
 creators_clean.csv      # Cleaned catalog (9,952 rows; est_cost_inr labelled as estimate only)
-requirements.txt        # pandas, scikit-learn, numpy, streamlit
+docs/screenshot.png     # Live ₹25L default view screenshot
+requirements.txt        # pandas, scikit-learn, numpy, streamlit, altair
 AGENTS.md               # Design, typography, honesty, and pricing-label guardrails
 .streamlit/config.toml  # Light theme configuration
 ```

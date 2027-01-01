@@ -1227,11 +1227,16 @@ def main() -> None:
         tot_cls = "sir-pos" if tot_uplift >= 0 else "sir-neg"
         epl_cls = "sir-pos" if epl_uplift >= 0 else "sir-neg"
 
+        naive_cap_note = (
+            f" · cap relaxed {naive_summary['max_per_niche']}→{naive_summary['final_niche_cap']}"
+            if naive_summary.get("cap_relaxed", False)
+            else ""
+        )
         _html(
             '<div class="sir-section-title">Optimizer vs naive baseline (biggest followers first)</div>'
             '<div class="sir-section-sub">'
             'Same budget, filters, initial niche cap, and simulated CPM; both evaluated with our '
-            'model\'s predicted ER. Naive baseline stays single-pass.'
+            'model\'s predicted ER. Naive baseline uses the same niche-cap relaxation as the optimizer.'
             '</div>'
             '<div class="sir-cmp-grid">'
             '<div class="sir-cmp-card sir-cmp-highlight">'
@@ -1245,7 +1250,7 @@ def main() -> None:
             '<div class="sir-cmp-card">'
             '<div class="sir-m-label">Naive baseline (biggest followers first)</div>'
             f'<div class="sir-m-val">{fmt_count(bas_eng)} exp. eng.</div>'
-            f'<div class="sir-m-sub">{naive_summary["num_creators"]} creators · {fmt_inr(naive_summary["total_cost_inr"])} · {fmt_count(bas_epl)} eng/lakh</div>'
+            f'<div class="sir-m-sub">{naive_summary["num_creators"]} creators · {fmt_inr(naive_summary["total_cost_inr"])} · {fmt_count(bas_epl)} eng/lakh{naive_cap_note}</div>'
             '<div class="sir-m-sub" style="margin-top:0.2rem;">Ignores predicted ER and cost efficiency</div>'
             '</div>'
             '</div>'

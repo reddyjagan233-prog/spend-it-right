@@ -804,7 +804,9 @@ def recommend_baseline_largest(
         by=["followers", "ranking_cost_inr", "name"],
         ascending=[False, True, True],
     )
-    shortlist, _, _ = _greedy_fill(affordable, budget_inr, max_per_niche, max_creators)
+    shortlist, _, cap_relaxed, final_cap, pass2_count = _greedy_fill_two_pass(
+        affordable, budget_inr, max_per_niche, max_creators
+    )
     total_cost = float(shortlist["ranking_cost_inr"].sum())
     total_followers = float(shortlist["followers"].sum())
     total_eng = float(shortlist["expected_engagements"].sum())
@@ -828,6 +830,10 @@ def recommend_baseline_largest(
         "eng_per_lakh": eng_per_lakh,
         "niche_mix": shortlist["niche"].value_counts().to_dict(),
         "platform_mix": shortlist["platform"].value_counts().to_dict(),
+        "max_per_niche": max_per_niche,
+        "cap_relaxed": cap_relaxed,
+        "final_niche_cap": final_cap,
+        "pass2_creators_count": pass2_count,
         "cpm_multiplier": float(cpm_multiplier),
     }
     return shortlist, summary
